@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Digital Reader: Abstract Focus</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts: Atkinson Hyperlegible, Lexend, and OpenDyslexic (via CDN if available, or fallbacks) -->
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Lexend:wght@300;400;700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Accessible font fallback for OpenDyslexic if local/CDN is unavailable */
+        @font-face {
+            font-family: 'OpenDyslexic';
+            src: url('https://cdn.jsdelivr.net/npm/opendyslexic@1.0.3/OpenDyslexic-Regular.otf');
+        }
+
+        #reader-content {
+            position: relative;
+            z-index: 10;
+            cursor: pointer; 
+        }
+
+        .letter-unit {
+            display: inline-block;
+            transition: transform 0.1s ease-out, opacity 0.2s ease-out; 
+            will-change: transform, opacity; 
+        }
+        
+        html {
+            scroll-behavior: smooth;
+        }
+
+        /* --- GLOBAL COLOR SCHEME --- */
+        body {
+            background-color: #c9c0b2;
+            color: #1f1e18; 
+        }
+
+        .dark {
+            background-color: #151411;
+            color: #c9c0b2; 
+        }
+
+        /* --- SIDEBAR HOVER & STROKE STYLES --- */
+        #sidebar-container {
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            transform: translateX(-100%);
+            z-index: 70;
+            pointer-events: auto;
+            background-color: transparent !important;
+            backdrop-filter: blur(12px);
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        #sidebar-container::-webkit-scrollbar {
+            display: none;
+        }
+
+        #sidebar-hotzone {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 350px;
+            height: 100vh;
+            z-index: 60;
+            background: transparent;
+        }
+
+        /* Trigger sidebar and hide the icon on hover */
+        #sidebar-hotzone:hover ~ #sidebar-container,
+        #sidebar-container:hover {
+            transform: translateX(0);
+        }
+
+        #sidebar-hotzone:hover ~ #menu-hint-icon,
+        #sidebar-container:hover ~ #menu-hint-icon {
+            opacity: 0;
+            transform: translateX(-20px);
+        }
+
+        .sidebar-box {
+            border: 1px solid currentColor;
+            padding: 1rem;
+            margin-bottom: 0.75rem;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+            background-color: transparent !important;
+            border-radius: 10px;
+        }
+        .sidebar-box:hover {
+            opacity: 1;
+        }
+
+        /* Circular Slider Styling */
+        input[type=range] {
+            appearance: none;
+            background: transparent;
+            border-bottom: 1px solid currentColor;
+            height: 24px;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            appearance: none;
+            height: 14px;
+            width: 14px;
+            background: currentColor;
+            cursor: pointer;
+            border-radius: 50%;
+            margin-top: 4px;
+            transition: background-color 0.2s ease;
+        }
+        input[type=range]:hover::-webkit-slider-thumb {
+            background-color: #FF6600 !important;
+        }
+        input[type=range]::-moz-range-thumb {
+            height: 14px;
+            width: 14px;
+            background: currentColor;
+            cursor: pointer;
+            border-radius: 50%;
+            border: none;
+            transition: background-color 0.2s ease;
+        }
+        input[type=range]:hover::-moz-range-thumb {
+            background-color: #FF6600 !important;
+        }
+
+        /* Toggle Hover State */
+        .peer:hover ~ .toggle-bg::after {
+            background-color: #FF6600 !important;
+        }
+
+        /* Custom UI roundings */
+        select, textarea, button {
+            border-radius: 8px !important;
+        }
+
+        /* Explicit handling for the select dropdown list appearing in different OS/browsers */
+        select option {
+            background-color: #c9c0b2;
+            color: #1f1e18;
+        }
+        .dark select option {
+            background-color: #151411;
+            color: #c9c0b2;
+        }
+
+        /* Ensure dropdown border follows theme without interaction changes */
+        #font-family-select {
+            border-color: currentColor !important;
+            transition: none;
+        }
+
+        /* Hint Icon Style */
+        #menu-hint-icon {
+            transition: all 0.3s ease;
+            pointer-events: none;
+            z-index: 55;
+        }
+    </style>
+</head>
+<body class="dark font-sans min-h-screen transition-colors duration-300 overflow-hidden">
+
+    <div id="sidebar-hotzone"></div>
+
+    <!-- Menu Indicator Icon -->
+    <div id="menu-hint-icon" class="fixed top-6 left-6 opacity-30">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="round">
+            <line x1="3" y1="12" x2="11" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="16" y2="18"></line>
+        </svg>
+    </div>
+    
+    <aside id="sidebar-container" class="fixed inset-y-0 left-0 w-80 p-6 flex flex-col space-y-4 flex-shrink-0 border-r border-neutral-400/30 dark:border-neutral-800/30 overflow-y-auto">
+        <div class="mb-4">
+            <h2 class="text-[10px] tracking-[0.4em] font-black uppercase opacity-50">CONTROLS</h2>
+        </div>
+
+        <!-- Mode Toggle -->
+        <div class="sidebar-box">
+            <h3 class="text-[10px] tracking-widest font-bold uppercase mb-3 opacity-50">Mode</h3>
+            <div class="flex items-center justify-between text-xs">
+                <span id="mode-label-text">Enable Light Mode</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="dark-mode-toggle" class="sr-only peer" checked>
+                    <div class="toggle-bg w-10 h-6 border border-current rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-current after:h-4 after:w-4 after:rounded-full after:transition-all"></div>
+                </label>
+            </div>
+        </div>
+
+        <div class="sidebar-box">
+            <h3 class="text-[10px] tracking-widest font-bold uppercase mb-3 opacity-50">Index</h3>
+            <nav id="index-nav" class="block text-xs space-y-2"></nav>
+        </div>
+        
+        <div class="sidebar-box">
+            <h3 class="text-[10px] tracking-widest font-bold uppercase mb-3 opacity-50">Cursor Interaction</h3>
+            <div class="space-y-4">
+                <label class="block text-xs">
+                    Intensity: <span id="amplitude-value" class="font-mono">6.0</span>
+                    <input type="range" id="amplitude-range" min="1" max="10" step="0.5" value="6" class="w-full mt-2 accent-current">
+                </label>
+                <p class="text-[9px] opacity-40 leading-tight">Controls vertical lift trailing the cursor.</p>
+            </div>
+        </div>
+
+        <div class="sidebar-box">
+            <h3 class="text-[10px] tracking-widest font-bold uppercase mb-3 opacity-50">Typography</h3>
+            <div class="space-y-4">
+                <label class="block text-xs">
+                    Style
+                    <select id="font-family-select" class="w-full mt-1 bg-transparent border border-current p-2 text-xs focus:ring-0 cursor-pointer font-bold uppercase appearance-none">
+                        <option value="atkinson">Hyperlegible (Low Vision)</option>
+                        <option value="opendyslexic">OpenDyslexic</option>
+                        <option value="lexend">Lexend (Reading Fluency)</option>
+                        <option value="sans-serif">Inter Sans</option>
+                        <option value="serif">Classic Serif</option>
+                        <option value="monospace" selected>Clean Mono</option>
+                    </select>
+                </label>
+
+                <label class="block text-xs mt-4">
+                    Size: <span id="font-size-value" class="font-mono">18px</span>
+                    <input type="range" id="font-size-range" min="12" max="32" value="18" class="w-full mt-1">
+                </label>
+
+                <label class="block text-xs">
+                    Line-spacing: <span id="line-height-value" class="font-mono">1.6</span>
+                    <input type="range" id="line-height-range" min="1.2" max="3.0" step="0.1" value="1.6" class="w-full mt-1">
+                </label>
+
+                <label class="block text-xs">
+                    Letter-spacing: <span id="letter-spacing-value" class="font-mono">0px</span>
+                    <input type="range" id="letter-spacing-range" min="0" max="6" step="0.1" value="0" class="w-full mt-1">
+                </label>
+            </div>
+        </div>
+
+        <div class="sidebar-box">
+            <h3 class="text-[10px] tracking-widest font-bold uppercase mb-3 opacity-50">Source Input</h3>
+            <textarea id="content-input" placeholder="Paste text or url..." class="w-full p-2 border border-current bg-transparent h-24 text-[10px] focus:outline-none focus:border-current resize-none mb-3"></textarea>
+            <button id="load-content-btn" class="w-full border border-current py-2 text-[10px] font-bold uppercase tracking-widest hover:bg-[#FF6600] hover:text-white dark:hover:text-black transition">
+                Update Content
+            </button>
+        </div>
+        
+        <div id="user-status" class="mt-auto text-[9px] opacity-30 font-mono uppercase tracking-widest">
+            Status: Syncing...
+        </div>
+    </aside>
+
+    <div class="flex h-screen overflow-hidden">
+        <main class="flex-grow p-6 md:p-12 lg:p-24 overflow-y-scroll relative" id="main-content-scroll">
+            <div class="max-w-2xl mx-auto"> 
+                <h1 class="text-[10px] tracking-[0.5em] font-black uppercase mb-16 opacity-30 border-b border-current pb-4">The Ephemeral Library</h1>
+                <div id="reader-content" class="text-lg leading-relaxed selection:bg-orange-700/30"></div>
+            </div>
+            <footer class="max-w-2xl mx-auto mt-40 pb-12 opacity-20 text-[9px] tracking-widest uppercase font-mono">
+                End of Buffer.
+            </footer>
+        </main>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId;
+        const userStatusEl = document.getElementById('user-status'); 
+        
+        if (firebaseConfig) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            onAuthStateChanged(auth, (user) => {
+                if (userStatusEl) {
+                    if (user) {
+                        userId = user.uid;
+                        userStatusEl.innerHTML = `USR // ${userId.substring(0, 8)}`;
+                    } else {
+                        signInAnonymously(auth).catch(console.error);
+                    }
+                }
+            });
+            if (initialAuthToken) {
+                signInWithCustomToken(auth, initialAuthToken).catch(console.error);
+            }
+        }
+
+        const CONTENT_EL = document.getElementById('reader-content');
+        const MAIN_SCROLL_EL = document.getElementById('main-content-scroll');
+        const INDEX_NAV_EL = document.getElementById('index-nav');
+        const LOAD_CONTENT_BTN = document.getElementById('load-content-btn');
+        const CONTENT_INPUT_EL = document.getElementById('content-input');
+        const BODY_EL = document.body;
+        
+        let units = [];
+        let visibleUnits = new Set();
+        let DISPLACEMENT_STRENGTH = 6;
+        const TRAILING_DISTANCE = 30;
+        let SKIMMING_THRESHOLD_PX = 10; 
+        
+        let lastScrollY = 0;
+        let scrollDistortionStrength = 0;
+        let mouseX = 0;
+        let mouseY = 0;
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    visibleUnits.add(entry.target);
+                } else {
+                    visibleUnits.delete(entry.target);
+                }
+            });
+        }, { root: MAIN_SCROLL_EL, threshold: 0.1 });
+
+        const demoContent = `
+            <h2 id="section-1" class="text-[18px] font-black mb-6 uppercase tracking-widest opacity-80 border-l border-current pl-4">01 // The Principle of Digital Tracking</h2>
+            <p>The fundamental premise of this digital reader is the reconciliation of tactile reading habits with the infinite expanse of the screen. When reading a physical book, the subtle action of placing a finger beneath a line of text serves two primary functions: maintaining focus and regulating pace. This act, often subconscious, creates a tangible connection to the narrative flow. We propose that by mimicking this physical interaction through cursor tracking, the user's mind is less prone to the cognitive fatigue that leads to skimming. The displacement of preceding letters upwards, a direct response to the cursor's presence, provides immediate, localized, haptic-like feedback that grounds the reader's attention to the specific letter being processed. This feedback loop is designed to create a sense of presence within the text, turning the passive act of viewing into an active, moment-by-moment engagement.</p>
+            <p>This experimental approach intentionally disrupts the expected static nature of digital text. The subtle, trailing motion behind the pointer finger, or the mouse cursor in this case, taps into a deeply ingrained motor memory. The memory of the hand moving across the page, a slow, deliberate march through prose, is recalled and recontextualized for the modern device. It is not merely a gimmick, but a calculated effort to leverage human-computer interaction principles to enhance reading comprehension and decrease the habitual skimming tendency common in digital consumption. The lag in displacement ensures the movement feels organic and intentional, rather than instantaneous and jarring.</p>
+            <h2 id="section-2" class="text-[18px] font-black mb-6 mt-16 uppercase tracking-widest opacity-80 border-l border-current pl-4">02 // Benefits of Sustained Focus</h2>
+            <p>The focus of the application is sustained, deliberate reading guided by the cursor. The primary benefit is cognitive grounding—the continuous sensory feedback that a specific letter is being processed helps prevent the mind from jumping ahead. This enforced linear progression can significantly improve retention and comprehension, especially in denser academic or technical texts. The reader transitions from a passive observer of static words to an active participant in their linear unfolding.</p>
+            <p>The customization options for font, size, and spacing further reinforce this individualized, focused experience. Readers can eliminate common distractors related to poor digital typography, creating a stable and comfortable environment where the only kinetic element is the text reacting to their intentional movement.</p>
+            <h2 id="section-3" class="text-[18px] font-black mb-6 mt-16 uppercase tracking-widest opacity-80 border-l border-current pl-4">03 // The Anti-Skimming Distortion</h2>
+            <p>Digital reading often encourages rapid consumption, promoting scrolling over deliberate reading. The "anti-scroll" feature, implemented via localized CSS distortion, is the system's defensive mechanism against excessive velocity. When the user scrolls too quickly, the text undergoes a deliberate visual scrambling—a temporal and spatial disruption of legibility. This forced disruption of legibility serves as an immediate, intrusive signal: slow down. The distortion intensity is directly proportional to the scroll speed above a calculated reading threshold.</p>
+            <p>By scrambling the text during fast scrolling, we reinforce the brain's preference for stability and deliberate, slow movement, teaching the user that intentional scrolling is required to maintain focus and clarity. The visual penalty for skimming is key to the system's effectiveness in regulating reading pace.</p>
+            <h2 id="section-4" class="text-[18px] font-black mb-6 mt-16 uppercase tracking-widest opacity-80 border-l border-current pl-4">04 // Customization and Future Potential</h2>
+            <p>Customization remains paramount for individualized reading comfort. The controls for font-family, font-size, line-height, and letter-spacing are provided to optimize the text presentation for individual preferences. The ability to select various accessible fonts allows the reader to fine-tune the sensory experience. Furthermore, the input field for uploading or pasting content addresses the core utility: enabling this unique reading experience across various digital texts. Future iterations may include deeper analysis of reading speed metrics and adaptive adjustment of the displacement effect based on cognitive load measurements.</p>
+        `;
+
+        function updateContent(htmlContent) {
+            observer.disconnect();
+            visibleUnits.clear();
+            CONTENT_EL.innerHTML = htmlContent;
+            
+            const sections = CONTENT_EL.querySelectorAll('h2[id^="section-"]');
+            if (INDEX_NAV_EL) {
+                INDEX_NAV_EL.innerHTML = '';
+                sections.forEach(sec => {
+                    const link = document.createElement('a');
+                    link.href = `#${sec.id}`;
+                    link.className = 'block opacity-40 hover:opacity-100 transition-all';
+                    link.textContent = sec.textContent.split('//')[1] || sec.textContent;
+                    INDEX_NAV_EL.appendChild(link);
+                });
+            }
+
+            const paragraphs = CONTENT_EL.querySelectorAll('p');
+            paragraphs.forEach(p => {
+                const text = p.textContent;
+                p.innerHTML = '';
+                Array.from(text).forEach(char => {
+                    if (/\s/.test(char)) {
+                        p.appendChild(document.createTextNode(char));
+                    } else {
+                        const span = document.createElement('span');
+                        span.className = 'letter-unit';
+                        span.textContent = char;
+                        p.appendChild(span);
+                        observer.observe(span);
+                    }
+                });
+            });
+            units = Array.from(CONTENT_EL.querySelectorAll('.letter-unit'));
+            applyCustomization();
+        }
+
+        function applyCustomization() {
+            const family = document.getElementById('font-family-select')?.value;
+            const size = document.getElementById('font-size-range')?.value;
+            const height = document.getElementById('line-height-range')?.value;
+            const tracking = document.getElementById('letter-spacing-range')?.value;
+
+            document.getElementById('font-size-value').textContent = `${size}px`;
+            document.getElementById('line-height-value').textContent = height;
+            document.getElementById('letter-spacing-value').textContent = `${tracking}px`;
+
+            let fontStack = 'monospace';
+            if (family === 'atkinson') fontStack = '"Atkinson Hyperlegible", sans-serif';
+            else if (family === 'opendyslexic') fontStack = '"OpenDyslexic", sans-serif';
+            else if (family === 'lexend') fontStack = '"Lexend", sans-serif';
+            else if (family === 'sans-serif') fontStack = '"Inter", sans-serif';
+            else if (family === 'serif') fontStack = 'Georgia, serif';
+
+            CONTENT_EL.style.fontFamily = fontStack;
+            CONTENT_EL.style.fontSize = `${size}px`;
+            CONTENT_EL.style.lineHeight = height;
+            CONTENT_EL.style.letterSpacing = `${tracking}px`;
+        }
+
+        MAIN_SCROLL_EL.addEventListener('scroll', () => {
+            const currentScrollY = MAIN_SCROLL_EL.scrollTop;
+            const scrollDelta = Math.abs(currentScrollY - lastScrollY);
+            lastScrollY = currentScrollY;
+
+            const delta = scrollDelta - SKIMMING_THRESHOLD_PX;
+            if (delta > 0) {
+                scrollDistortionStrength = Math.min(1, scrollDistortionStrength + (delta / SKIMMING_THRESHOLD_PX) * 0.06); 
+            } else {
+                scrollDistortionStrength = Math.max(0, scrollDistortionStrength - 0.05); 
+            }
+        });
+
+        function animate() {
+            const currentScrollY = MAIN_SCROLL_EL.scrollTop;
+            const adjustedCursorY = mouseY + currentScrollY;
+
+            visibleUnits.forEach(unit => {
+                const rect = unit.getBoundingClientRect();
+                let cursorDisplacementY = 0;
+                
+                const unitCenterX = rect.left + rect.width / 2;
+                const unitCenterY = rect.top + rect.height / 2 + currentScrollY;
+                const onSameLine = Math.abs(adjustedCursorY - unitCenterY) < rect.height * 0.6;
+                
+                if (onSameLine && unitCenterX < mouseX) {
+                    const distance = mouseX - rect.right;
+                    if (distance > 0 && distance < TRAILING_DISTANCE) {
+                        const normalizedDistance = distance / TRAILING_DISTANCE; 
+                        cursorDisplacementY = DISPLACEMENT_STRENGTH * (1 - normalizedDistance) ** 2;
+                    }
+                }
+                
+                let scrollTransform = '';
+                if (scrollDistortionStrength > 0.01) {
+                    const maxDis = 8 * scrollDistortionStrength;
+                    const maxRot = 23 * scrollDistortionStrength;
+                    const charCode = unit.textContent.charCodeAt(0) + (rect.left % 50);
+                    const seed = charCode / 500;
+                    
+                    const rx = Math.sin(scrollDistortionStrength * 8 + seed * 5) * maxDis;
+                    const ry = Math.cos(scrollDistortionStrength * 8 + seed * 7) * maxDis;
+                    const rr = Math.sin(scrollDistortionStrength * 4 + seed * 3) * maxRot;
+                    const rs = 1 + Math.sin(scrollDistortionStrength * 6 + seed * 2) * 0.13;
+                    
+                    scrollTransform = `translateX(${rx}px) translateY(${ry}px) rotate(${rr}deg) scale(${rs})`;
+                }
+
+                unit.style.transform = cursorDisplacementY || scrollDistortionStrength > 0.01 
+                    ? `translateY(-${cursorDisplacementY}px) ${scrollTransform}` 
+                    : '';
+                unit.style.opacity = 1 - (scrollDistortionStrength * 0.3);
+            });
+
+            if (scrollDistortionStrength > 0) {
+                scrollDistortionStrength = Math.max(0, scrollDistortionStrength - 0.013);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            updateContent(demoContent);
+            document.getElementById('amplitude-range')?.addEventListener('input', (e) => {
+                DISPLACEMENT_STRENGTH = parseFloat(e.target.value);
+                document.getElementById('amplitude-value').textContent = DISPLACEMENT_STRENGTH.toFixed(1);
+            });
+            document.getElementById('font-family-select')?.addEventListener('change', applyCustomization);
+            document.getElementById('font-size-range')?.addEventListener('input', applyCustomization);
+            document.getElementById('line-height-range')?.addEventListener('input', applyCustomization);
+            document.getElementById('letter-spacing-range')?.addEventListener('input', applyCustomization);
+            
+            document.getElementById('dark-mode-toggle')?.addEventListener('change', () => {
+                BODY_EL.classList.toggle('dark');
+                document.getElementById('mode-label-text').textContent = BODY_EL.classList.contains('dark') ? 'Enable Light Mode' : 'Enable Dark Mode';
+            });
+
+            LOAD_CONTENT_BTN?.addEventListener('click', () => {
+                const newContent = CONTENT_INPUT_EL?.value.trim();
+                if (newContent) updateContent(`<p>${newContent.replace(/\n\n/g, '</p><p>')}</p>`);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                mouseX = e.clientX;
+                mouseY = e.clientY;
+            });
+            
+            requestAnimationFrame(animate);
+        });
+    </script>
+</body>
+</html>
